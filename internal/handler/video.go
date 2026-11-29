@@ -1,8 +1,11 @@
 package handler
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -619,6 +622,36 @@ func (h *VideoHandler) AutoCreate(c *gin.Context) {
 
 type autoCreateIngestRequest struct {
 	URL string `json:"url" binding:"required"`
+}
+
+type telegramGenerateRequest struct {
+	TelegramID int64  `json:"telegramId" binding:"required"`
+	URL        string `json:"url" binding:"required"`
+}
+
+// TelegramGenerate is a narrow authentication adapter. It does not duplicate
+// any generation behaviour: after resolving the linked creator it delegates to
+// AutoCreateIngest, the same endpoint/business logic used by the Videos page.
+func (h *VideoHandler) TelegramGenerate(c *gin.Context) {
+	body, err := c.GetRawData()
+	if err != nil {
+		response.BadRequest(c, "invalid request body")
+		return
+	}
+	var req telegramGenerateRequest
+	if err := json.Unmarshal(body, &req); err != nil || req.TelegramID <= 0 || strings.TrimSpace(req.URL) == "" {
+		response.BadRequest(c, "telegramId and youtube url are required")
+		return
+	}
+	user, err := h.userRepo.FindByTelegramID(c.Request.Context(), req.TelegramID)
+	if err != nil || user == nil || user.TelegramID == 0 {
+		response.Unauthorized(c)
+		return
+	}
+	// Restore the body so AutoCreateIngest receives precisely its normal input.
+	c.Request.Body = io.NopCloser(bytes.NewReader(body))
+	c.Set("userID", user.ID.Hex())
+	h.AutoCreateIngest(c)
 }
 
 // AutoCreateIngest accepts a YouTube URL and does EVERYTHING: ingest → transcription

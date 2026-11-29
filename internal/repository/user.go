@@ -63,6 +63,20 @@ func (r *UserRepository) FindByTelegramID(ctx context.Context, telegramID int64)
 	return &user, nil
 }
 
+// FindTelegramLinked returns the real portal users eligible for bot delivery.
+func (r *UserRepository) FindTelegramLinked(ctx context.Context) ([]models.User, error) {
+	cursor, err := r.col.Find(ctx, bson.M{"telegramId": bson.M{"$gt": 0}})
+	if err != nil {
+		return nil, fmt.Errorf("FindTelegramLinked: %w", err)
+	}
+	defer cursor.Close(ctx)
+	var users []models.User
+	if err := cursor.All(ctx, &users); err != nil {
+		return nil, fmt.Errorf("decode linked telegram users: %w", err)
+	}
+	return users, nil
+}
+
 func (r *UserRepository) UpdateChannel(ctx context.Context, userID, channelID, channelName string) error {
 	oid, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
