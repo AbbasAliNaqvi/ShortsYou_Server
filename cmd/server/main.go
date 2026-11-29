@@ -104,6 +104,10 @@ func main() {
 		log.Fatal().Err(err).Msg("telegram link index creation failed")
 	}
 	telegramClient := telegram.NewClient(cfg)
+	briefingScheduler := telegram.NewBriefingScheduler(userRepo, trendRepo, clipRepo, telegramClient)
+	briefingContext, cancelBriefings := context.WithCancel(context.Background())
+	defer cancelBriefings()
+	go briefingScheduler.Start(briefingContext)
 
 	// Services
 	oauthCfg := auth.NewOAuthConfig(cfg)

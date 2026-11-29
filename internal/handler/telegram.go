@@ -3,6 +3,7 @@ package handler
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,14 +17,85 @@ import (
 )
 
 type TelegramHandler struct {
-	cfg   *config.Config
-	users *repository.UserRepository
-	links *repository.TelegramLinkRepository
-	clips *repository.ClipRepository
+	cfg    *config.Config
+	users  *repository.UserRepository
+	links  *repository.TelegramLinkRepository
+	clips  *repository.ClipRepository
+	videos *repository.VideoRepository
 }
 
-func NewTelegramHandler(cfg *config.Config, users *repository.UserRepository, links *repository.TelegramLinkRepository, clips *repository.ClipRepository) *TelegramHandler {
-	return &TelegramHandler{cfg: cfg, users: users, links: links, clips: clips}
+func NewTelegramHandler(cfg *config.Config, users *repository.UserRepository, links *repository.TelegramLinkRepository, clips *repository.ClipRepository, videos *repository.VideoRepository) *TelegramHandler {
+	return &TelegramHandler{cfg: cfg, users: users, links: links, clips: clips, videos: videos}
+}
+
+// BotStatus is deliberately served by the Go API, which owns the linked
+// Telegram identity. The bot must never infer connectivity from its own local
+// database, otherwise a correctly linked account appears disconnected.
+func (h *TelegramHandler) BotStatus(c *gin.Context) {
+	telegramID, err := strconv.ParseInt(c.Param("telegramId"), 10, 64)
+	if err != nil || telegramID <= 0 {
+		response.BadRequest(c, "invalid telegram id")
+		return
+	}
+	user, err := h.users.FindByTelegramID(c.Request.Context(), telegramID)
+	if err != nil || user == nil {
+		response.OK(c, gin.H{"connected": false, "totalClips": 0, "pendingClips": 0, "approvedClips": 0})
+		return
+	}
+	clips, err := h.clips.FindByUserID(c.Request.Context(), user.ID, 200, 0)
+	if err != nil {
+		response.InternalError(c)
+		return
+	}
+	pending, approved := 0, 0
+	for _, clip := range clips {
+		switch clip.Status {
+		case models.ClipStatusDetected, models.ClipStatusEditing, models.ClipStatusExported:
+			pending++
+		case models.ClipStatusPublished:
+			approved++
+		}
+	}
+	response.OK(c, gin.H{
+		"connected": true, "username": user.TelegramUsername, "linkedAt": user.TelegramLinkedAt,
+		"totalClips": len(clips), "pendingClips": pending, "approvedClips": approved,
+	})
+}
+
+// Latest returns real portal data for /latest. Rendering URLs are returned
+// unchanged so the bot can send Telegram's native MP4 preview.
+func (h *TelegramHandler) Latest(c *gin.Context) {
+	telegramID, err := strconv.ParseInt(c.Param("telegramId"), 10, 64)
+	if err != nil || telegramID <= 0 {
+		response.BadRequest(c, "invalid telegram id")
+		return
+	}
+	user, err := h.users.FindByTelegramID(c.Request.Context(), telegramID)
+	if err != nil || user == nil {
+		response.OK(c, gin.H{"connected": false, "clip": nil})
+		return
+	}
+	clips, err := h.clips.FindByUserID(c.Request.Context(), user.ID, 200, 0)
+	if err != nil || len(clips) == 0 {
+		response.OK(c, gin.H{"connected": true, "clip": nil})
+		return
+	}
+	latest := clips[0]
+	for _, clip := range clips[1:] {
+		if clip.CreatedAt.After(latest.CreatedAt) {
+			latest = clip
+		}
+	}
+	title := "Your generated Short"
+	if h.videos != nil {
+		if video, err := h.videos.FindByID(c.Request.Context(), latest.VideoID); err == nil && video != nil && video.Title != "" {
+			title = video.Title
+		}
+	}
+	response.OK(c, gin.H{"connected": true, "clip": gin.H{
+		"id": latest.ID.Hex(), "title": title, "status": latest.Status, "createdAt": latest.CreatedAt,
+		"viralScore": latest.ViralScore, "hook": latest.SelectedHook, "videoUrl": latest.SupabaseShortURL,
+	}})
 }
 
 func (h *TelegramHandler) Action(c *gin.Context) {
@@ -110,7 +182,7 @@ func (h *TelegramHandler) Connect(c *gin.Context) {
 	response.OK(c, gin.H{
 		// Keep the connection token out of the Telegram URL. The portal copies
 		// this value and the creator pastes it only after sending plain /start.
-		"url":       "https://t.me/" + botUsername,
+		"url":       "https://telegram.me/" + botUsername,
 		"code":      token,
 		"expiresAt": expiresAt,
 	})

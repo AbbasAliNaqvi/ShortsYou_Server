@@ -42,6 +42,7 @@ func (s *Server) registerRoutes(r *gin.Engine) {
 		s.userRepo,
 		s.telegramLinks,
 		s.clipRepo,
+		s.videoRepo,
 	)
 
 	r.GET(
@@ -55,6 +56,20 @@ func (s *Server) registerRoutes(r *gin.Engine) {
 	)
 
 	channelHandler := handler.NewChannelHandler(s.cfg, s.userRepo)
+	// One handler instance serves both the signed-in web routes and the scoped
+	// Telegram adapter. The adapter only establishes the authenticated user;
+	// it then calls the exact same AutoCreateIngest business workflow.
+	videoHandler := handler.NewVideoHandler(
+		s.videoRepo,
+		s.clipRepo,
+		s.userRepo,
+		s.queueClient,
+		s.oauthCfg,
+		s.jobRepo,
+		s.cfg,
+		s.telegramClient,
+		s.log,
+	)
 
 	r.GET(
 		"/api/v1/channels/search",
@@ -132,6 +147,9 @@ func (s *Server) registerRoutes(r *gin.Engine) {
 	telegramInternal.Use(middleware.InternalKeyAuth(s.cfg.TelegramServiceKey))
 	telegramInternal.POST("/link", telegramHandler.Link)
 	telegramInternal.POST("/action", telegramHandler.Action)
+	telegramInternal.GET("/status/:telegramId", telegramHandler.BotStatus)
+	telegramInternal.GET("/latest/:telegramId", telegramHandler.Latest)
+	telegramInternal.POST("/generate", videoHandler.TelegramGenerate)
 
 	protected := r.Group("/api/v1")
 
@@ -157,18 +175,6 @@ func (s *Server) registerRoutes(r *gin.Engine) {
 		protected.PUT(
 			"/channels/:channelId/studio",
 			channelHandler.AddToStudio,
-		)
-
-		videoHandler := handler.NewVideoHandler(
-			s.videoRepo,
-			s.clipRepo,
-			s.userRepo,
-			s.queueClient,
-			s.oauthCfg,
-			s.jobRepo,
-			s.cfg,
-			s.telegramClient,
-			s.log,
 		)
 
 		protected.POST(
