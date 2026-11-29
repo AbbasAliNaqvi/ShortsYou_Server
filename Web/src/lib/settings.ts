@@ -1,3 +1,4 @@
+import { workspaceStorageKey } from "./workspace";
 export interface CreatorSettings {
   profile: {
     displayName: string;
@@ -95,7 +96,8 @@ const SETTINGS_KEY = "shortsyou_creator_settings";
 export function loadSettings(): CreatorSettings {
   if (typeof window === "undefined") return DEFAULT_SETTINGS;
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
+    const personal = sessionStorage.getItem("shortsyou_workspace_actor") === sessionStorage.getItem("shortsyou_workspace");
+    const raw = localStorage.getItem(workspaceStorageKey(SETTINGS_KEY)) || (personal ? localStorage.getItem(SETTINGS_KEY) : null);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw);
     const engineModel = parsed.engine?.aiModel;
@@ -121,7 +123,7 @@ export function loadSettings(): CreatorSettings {
 export function saveSettings(settings: CreatorSettings): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    localStorage.setItem(workspaceStorageKey(SETTINGS_KEY), JSON.stringify(settings));
     window.dispatchEvent(new CustomEvent("shortsyou_settings_updated", { detail: settings }));
   } catch (err) {
     console.error("Failed to persist settings:", err);

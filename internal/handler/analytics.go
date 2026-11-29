@@ -17,6 +17,7 @@ import (
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/config"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/models"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/repository"
+	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/workspace"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/pkg/response"
 )
 
@@ -455,7 +456,7 @@ func (h *AnalyticsHandler) GetABTests(c *gin.Context) {
 }
 
 func extractUserID(c *gin.Context) (primitive.ObjectID, bool) {
-	raw, exists := c.Get("userID")
+	raw, exists := workspace.OwnerValue(c)
 	if !exists {
 		return primitive.NilObjectID, false
 	}

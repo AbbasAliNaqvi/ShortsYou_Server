@@ -1,4 +1,5 @@
-const API_URL =
+import { selectedWorkspace } from "./workspace";
+export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ||
   (typeof window !== "undefined" &&
   window.location.hostname !== "localhost" &&
@@ -7,7 +8,7 @@ const API_URL =
     : "http://localhost:5050");
 
 export type ApiRequestOptions = RequestInit & { token?: string };
-export type ApiEnvelope<T> = { success: boolean; data: T; error?: string };
+export type ApiEnvelope<T> = { success: boolean; data: T; error?: string; code?: string };
 
 export async function apiRequest<T>(
   path: string,
@@ -15,6 +16,8 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set("Content-Type", "application/json");
+  const workspace = selectedWorkspace();
+  if (workspace) headers.set("X-Workspace-ID", workspace);
 
   if (options.token) {
     headers.set("Authorization", `Bearer ${options.token}`);
@@ -25,6 +28,7 @@ export async function apiRequest<T>(
     const payload = (await response
       .json()
       .catch(() => null)) as ApiEnvelope<unknown> | null;
+    if (payload?.code === "workspace_access_denied") window.dispatchEvent(new Event("shortsyou_workspace_denied"));
     throw new Error(
       payload?.error ?? `API request failed (${response.status})`,
     );
@@ -183,10 +187,12 @@ export const api = {
     clipId: string,
     update: Partial<Pick<Clip, "selectedHook" | "status">> & {
       editSettings?: EditSettings;
+      expectedUpdatedAt?: string;
     },
   ) =>
     apiRequest<Clip>(`/api/v1/clips/${encodeURIComponent(clipId)}`, {
       method: "PATCH",
+      headers: update.expectedUpdatedAt ? { "If-Match": update.expectedUpdatedAt } : undefined,
       body: JSON.stringify(update),
       token,
     }),

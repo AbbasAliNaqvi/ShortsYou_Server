@@ -22,6 +22,7 @@ import (
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/repository"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/scoring"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/telegram"
+	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/workspace"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/pkg/response"
 	"github.com/rs/zerolog"
 )
@@ -170,7 +171,7 @@ func (h *InternalHandler) GetTranscript(c *gin.Context) {
 		response.BadRequest(c, "invalid video id")
 		return
 	}
-	userIDValue, ok := c.Get("userID")
+	userIDValue, ok := workspace.OwnerValue(c)
 	if !ok {
 		response.Unauthorized(c)
 		return

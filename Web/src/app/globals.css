@@ -13354,3 +13354,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     margin-top: 12px;
   }
 }
+
+/* Remote movement is isolated from React and never intercepts input. */
+.team-remote-cursor { position: absolute; top: 0; left: 0; opacity: 0; will-change: transform; transition: transform 70ms linear, opacity 120ms; white-space: nowrap; }
+.team-cursor-arrow { display: inline-block; transform: rotate(-125deg); font-size: 23px; text-shadow: 0 1px 2px white; }
+.team-cursor-label { display: inline-block; margin-left: 2px; margin-top: 17px; padding: 4px 8px; border-radius: 8px; color: white; font-size: 11px; font-weight: 600; box-shadow: 0 2px 6px #0002; }
+@media (prefers-reduced-motion: reduce) { .team-remote-cursor { transition: none; } }

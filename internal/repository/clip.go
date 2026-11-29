@@ -195,3 +195,17 @@ func (r *ClipRepository) FindByStatus(
 	}
 	return clips, nil
 }
+
+// UpdateIfUnchanged prevents concurrent editors from silently overwriting a save.
+func (r *ClipRepository) UpdateIfUnchanged(ctx context.Context, id, owner primitive.ObjectID, expected time.Time, fields bson.M) (bool, error) {
+	next := time.Now().Truncate(time.Millisecond)
+	if !next.After(expected) {
+		next = expected.Add(time.Millisecond)
+	}
+	fields["updatedAt"] = next
+	result, err := r.col.UpdateOne(ctx, bson.M{"_id": id, "userId": owner, "updatedAt": expected}, bson.M{"$set": fields})
+	if err != nil {
+		return false, err
+	}
+	return result.MatchedCount == 1, nil
+}

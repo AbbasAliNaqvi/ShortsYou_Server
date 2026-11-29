@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,9 +14,11 @@ import (
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/queue"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/repository"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/storage"
+	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/workspace"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/pkg/response"
 	"github.com/gin-gonic/gin"
 	"github.com/hibiken/asynq"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -216,7 +219,7 @@ func (h *ClipHandler) ListClips(c *gin.Context) {
 }
 
 func (h *ClipHandler) GetClip(c *gin.Context) {
-	userIDStr, exists := c.Get("userID")
+	userIDStr, exists := workspace.OwnerValue(c)
 	if !exists {
 		response.Unauthorized(c)
 		return
@@ -306,40 +309,43 @@ func (h *ClipHandler) UpdateClip(c *gin.Context) {
 		return
 	}
 
+	// Compare the version the editor actually loaded, then update atomically.
+	if c.GetHeader("X-Workspace-ID") != "" && c.GetHeader("If-Match") == "" {
+		workspace.Deny(c, 428, "Reload this clip before saving so we can check for teammate changes")
+		return
+	}
+	expected := clip.UpdatedAt
+	if version := c.GetHeader("If-Match"); version != "" {
+		parsed, parseErr := time.Parse(time.RFC3339Nano, version)
+		if parseErr != nil {
+			response.BadRequest(c, "Invalid clip version")
+			return
+		}
+		expected = parsed
+	}
+	fields := bson.M{}
 	if req.Status != nil && *req.Status != "" {
-		newStatus := models.ClipStatus(*req.Status)
-		if !isValidClipStatus(newStatus) || !isValidStatusTransition(clip.Status, newStatus) {
+		status := models.ClipStatus(*req.Status)
+		if !isValidClipStatus(status) || !isValidStatusTransition(clip.Status, status) {
 			response.BadRequest(c, "invalid clip status transition")
 			return
 		}
-		if err := h.clipRepo.UpdateStatus(c.Request.Context(), id, newStatus); err != nil {
-			response.InternalError(c)
-			return
-		}
+		fields["status"] = status
 	}
-
-	// Update edit settings and/or selected hook when provided.
-	if req.EditSettings != nil || req.SelectedHook != nil {
-		editSettings := models.EditSettings{}
-		selectedHook := ""
-
-		if req.EditSettings != nil {
-			editSettings = normalizedEditSettings(*req.EditSettings)
-		}
-
-		if req.SelectedHook != nil {
-			selectedHook = *req.SelectedHook
-		}
-
-		if err := h.clipRepo.UpdateEditSettings(
-			c.Request.Context(),
-			id,
-			editSettings,
-			selectedHook,
-		); err != nil {
-			response.InternalError(c)
-			return
-		}
+	if req.EditSettings != nil {
+		fields["editSettings"] = normalizedEditSettings(*req.EditSettings)
+	}
+	if req.SelectedHook != nil {
+		fields["selectedHook"] = *req.SelectedHook
+	}
+	updated, updateErr := h.clipRepo.UpdateIfUnchanged(c.Request.Context(), id, userID, expected, fields)
+	if updateErr != nil {
+		response.InternalError(c)
+		return
+	}
+	if !updated {
+		workspace.Deny(c, 409, "This clip changed since you opened it. Reload it before saving your changes.")
+		return
 	}
 
 	clip, err = h.clipRepo.FindByID(c.Request.Context(), id)
@@ -614,7 +620,7 @@ func (h *ClipHandler) GetDownloadURL(c *gin.Context) {
 }
 
 func authenticatedUserID(c *gin.Context) (primitive.ObjectID, bool) {
-	value, exists := c.Get("userID")
+	value, exists := workspace.OwnerValue(c)
 	if !exists {
 		return primitive.NilObjectID, false
 	}

@@ -65,3 +65,45 @@ router only acknowledges `/transcribe`; if its background service does not send
 the transcription callback, it needs that callback added before the pipeline can
 complete—the database entry in the ML service alone is not visible to this Go
 server.
+
+
+## Team dashboards and presence
+
+Owners can grant Editor or Viewer access in **Settings → Team & Access**. Members
+sign in with the invited Google email and select a dashboard. Existing accounts
+must sign in again once to establish verified-email status before claiming an
+invitation. Granting access does not send email. Only owners can manage membership
+or account connections; editors manage content and viewers have read-only API
+access. Removing access takes effect on the next API request; active presence
+connections recheck membership every five seconds.
+
+The actor remains the JWT user. `X-Workspace-ID` selects a content owner only after
+membership validation. Existing content and processing jobs retain their original
+`userId`; there is no content migration. Team records use a new `team_members`
+collection with indexes ensured at startup. Requests log actor and workspace IDs.
+`GET /api/v1/auth/me` always returns the signed-in actor.
+
+Deploy backend support before the updated frontend. The backend's configured
+`ALLOWED_ORIGINS` must include the exact frontend origin, and its reverse proxy
+must support WebSocket upgrades at `/api/v1/presence`. The socket authenticates
+with its first message, never a JWT in the URL. Redis Pub/Sub relays ephemeral
+presence between replicas using a separate pool; no cursor positions are stored
+in MongoDB. Local peers communicate without a Redis round trip. Updates are
+limited to about 15/sec per browser, coalesced for Redis, and bounded for slow
+clients (32 connections per workspace per server, 1,000 total per server).
+
+The workspace chooser performs a full navigation to isolate query caches and
+in-flight requests. Editor drafts and preferences are scoped to actor/workspace.
+Named cursors appear on the same content route; account settings are excluded.
+Saved mutations invalidate other viewers' lists. Unsaved editor timelines remain
+personal drafts; simultaneous timeline editing is not implemented. Clip PATCH
+requests in workspace mode require `If-Match` containing the `updatedAt` value
+loaded with the clip; a stale version returns 409. API callers pass that value as
+`expectedUpdatedAt` to `api.updateClip`.
+
+Validation: `go test -race ./internal/workspace ./internal/handler` includes actual
+WebSocket authentication, identity spoofing, revocation, origin rejection,
+workspace isolation, role checks, and bounded cursor queues. Use Node 22 for the
+frontend and its build workers. Before production rollout, verify with two real
+Google accounts on the deployed backend and measure latency under expected team
+load; local tests cannot establish production latency or hosting capacity.

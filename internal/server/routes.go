@@ -1,7 +1,10 @@
 package server
 
 import (
+	"context"
+	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/workspace"
 	"github.com/gin-gonic/gin"
+	"time"
 
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/aitools"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/handler"
@@ -166,6 +169,21 @@ func (s *Server) registerRoutes(r *gin.Engine) {
 	protected.Use(
 		middleware.JWTAuth(s.cfg.JWTSecret),
 	)
+	teamStore := &workspace.Store{Col: s.mongo.Collection("team_members")}
+	indexCtx, indexCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	if err := teamStore.EnsureIndexes(indexCtx); err != nil {
+		s.log.Error().Err(err).Msg("team indexes unavailable")
+	}
+	indexCancel()
+	teamHandler := &handler.TeamHandler{Store: teamStore, Users: s.userRepo}
+	protected.GET("/workspaces", teamHandler.Dashboards)
+	protected.GET("/auth/me", authHandler.Me)
+	s.presence = workspace.NewPresence(teamStore, s.userRepo, s.redis.Client, s.cfg.JWTSecret, s.cfg.AllowedOrigins)
+	r.GET("/api/v1/presence", s.presence.Serve)
+	protected.Use(teamStore.Middleware(), s.presence.Changed())
+	protected.GET("/team/members", teamHandler.Members)
+	protected.POST("/team/members", teamHandler.Grant)
+	protected.DELETE("/team/members/:memberId", teamHandler.Revoke)
 	protected.GET("/integrations/telegram", telegramHandler.Status)
 	protected.POST("/integrations/telegram/connect", telegramHandler.Connect)
 	protected.DELETE("/integrations/telegram", telegramHandler.Disconnect)
@@ -175,11 +193,6 @@ func (s *Server) registerRoutes(r *gin.Engine) {
 		protected.GET(
 			"/edit/health",
 			editHandler.Health,
-		)
-
-		protected.GET(
-			"/auth/me",
-			authHandler.Me,
 		)
 
 		protected.PUT(

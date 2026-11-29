@@ -1,4 +1,5 @@
 "use client";
+import { workspaceStorageKey } from "@/lib/workspace";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -123,7 +124,8 @@ export default function CustomShortEditor() {
             const defaultEnd = Math.min(30, Math.max(1, found.durationSeconds || 30));
             let restored = false;
             try {
-              const raw = localStorage.getItem(`shortsyou_editor_draft_${found.id}`);
+              const personal = sessionStorage.getItem("shortsyou_workspace_actor") === sessionStorage.getItem("shortsyou_workspace");
+              const raw = localStorage.getItem(workspaceStorageKey(`shortsyou_editor_draft_${found.id}`)) || (personal ? localStorage.getItem(`shortsyou_editor_draft_${found.id}`) : null);
               if (raw) {
                 const draft = JSON.parse(raw) as Partial<EditorSnapshot>;
                 if (typeof draft.start === "number") {
@@ -168,7 +170,7 @@ export default function CustomShortEditor() {
     setSaveStatus("saving");
     const t = setTimeout(() => {
       try {
-        localStorage.setItem(`shortsyou_editor_draft_${video.id}`, serialized);
+        localStorage.setItem(workspaceStorageKey(`shortsyou_editor_draft_${video.id}`), serialized);
       } catch {
         // ignore quota errors
       }

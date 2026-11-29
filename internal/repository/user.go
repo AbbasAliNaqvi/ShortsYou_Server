@@ -139,7 +139,7 @@ func (r *UserRepository) UnlinkTelegram(ctx context.Context, userID string) erro
 func (r *UserRepository) Upsert(ctx context.Context, googleID string, update models.User) (*models.User, error) {
 	now := time.Now()
 	setFields := bson.M{
-		"name": update.Name, "email": update.Email, "googleId": googleID,
+		"emailVerified": update.EmailVerified, "name": update.Name, "email": update.Email, "googleId": googleID,
 		"channelId": update.ChannelID, "channelName": update.ChannelName,
 		"profilePicture": update.ProfilePicture, "accessToken": update.AccessToken,
 		"refreshToken": update.RefreshToken, "tokenExpiry": update.TokenExpiry,

@@ -32,6 +32,8 @@ func RequestLogger(log zerolog.Logger) gin.HandlerFunc {
 		}
 
 		event.
+			Str("actorId", c.GetString("userID")).
+			Str("workspaceId", c.GetString("workspaceID")).
 			Int("status", status).
 			Str("method", method).
 			Str("path", path).

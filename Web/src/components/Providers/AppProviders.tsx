@@ -1,5 +1,6 @@
 "use client";
 
+import { WorkspaceProvider } from "@/components/Team/WorkspaceProvider";
 import { ReactNode, useState } from "react";
 import { Provider as ReduxProvider } from "react-redux";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -16,7 +17,7 @@ export function AppProviders({ children }: AppProvidersProps) {
   return (
     <ReduxProvider store={store}>
       <QueryClientProvider client={queryClient}>
-        {children}
+        <WorkspaceProvider>{children}</WorkspaceProvider>
       </QueryClientProvider>
     </ReduxProvider>
   );

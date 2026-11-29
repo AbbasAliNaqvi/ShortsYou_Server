@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspace } from "@/components/Team/WorkspaceProvider";
+import { TeamPanel } from "@/components/Team/TeamPanel";
 import { useState, useEffect, useCallback, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -31,9 +33,10 @@ import { NotificationsSettingsPanel } from "./NotificationsSettingsPanel";
 
 import "./Settings.css";
 
-type TabId = "profile" | "engine" | "captions" | "integrations" | "notifications";
+type TabId = "team" | "profile" | "engine" | "captions" | "integrations" | "notifications";
 
 const TABS = [
+  { id: "team" as TabId, label: "Team & Access", icon: UserIcon },
   { id: "profile" as TabId, label: "Profile & Channel", icon: UserIcon },
   { id: "engine" as TabId, label: "AI Engine & Virality", icon: Cpu },
   { id: "captions" as TabId, label: "Captions & 9:16", icon: Subtitles },
@@ -42,6 +45,11 @@ const TABS = [
 ];
 
 export function SettingsPage() {
+ const { dashboard } = useWorkspace();
+ if (dashboard && dashboard.role !== "owner") return <WorkspaceShell title="Team settings"><div className="p-6"><p className="mb-5 text-sm text-slate-600">Account settings belong to the dashboard owner. Switch to My Dashboard to manage your own preferences and connections.</p><TeamPanel /></div></WorkspaceShell>;
+ return <OwnerSettingsPage />;
+}
+function OwnerSettingsPage() {
   const router = useRouter();
   const [, startTransition] = useTransition();
 
@@ -193,6 +201,7 @@ export function SettingsPage() {
 
         {/* ── Active Panel Display ── */}
         <div role="tabpanel" aria-live="polite">
+          {activeTab === "team" && <TeamPanel />}
           {activeTab === "profile" && (
             <ProfileSettingsPanel settings={settings} onChange={setSettings} />
           )}
@@ -221,7 +230,7 @@ export function SettingsPage() {
         </div>
 
         {/* ── Floating Sticky Action Bar ── */}
-        <aside className="ca-settings-sticky-bar" aria-label="Settings Actions">
+        {activeTab !== "team" && <aside className="ca-settings-sticky-bar" aria-label="Settings Actions">
           <div className="flex items-center gap-2.5">
             <span
               className={`inline-block w-2.5 h-2.5 rounded-full ${
@@ -245,7 +254,7 @@ export function SettingsPage() {
             {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
             <span>{saving ? "Saving Changes..." : "Save Preferences"}</span>
           </button>
-        </aside>
+        </aside>}
       </div>
     </WorkspaceShell>
   );

@@ -76,6 +76,9 @@ func (m *MongoDB) CreateIndexes(ctx context.Context) error {
 	}
 
 	indexes := []spec{
+		{collection: "team_members", model: mongo.IndexModel{Keys: bson.D{{Key: "owner", Value: 1}, {Key: "userId", Value: 1}}}},
+		{collection: "team_members", model: mongo.IndexModel{Keys: bson.D{{Key: "email", Value: 1}, {Key: "userId", Value: 1}}}},
+		{collection: "team_members", model: mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}}}},
 		// users
 		{
 			collection: "users",

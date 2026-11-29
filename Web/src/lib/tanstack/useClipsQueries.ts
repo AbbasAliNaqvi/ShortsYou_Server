@@ -128,6 +128,7 @@ export function useUpdateClipMutation(token: string | null) {
       clipId: string;
       update: Partial<Pick<Clip, "selectedHook" | "status">> & {
         editSettings?: EditSettings;
+        expectedUpdatedAt?: string;
       };
     }) => {
       if (!token) throw new Error("Authentication required");

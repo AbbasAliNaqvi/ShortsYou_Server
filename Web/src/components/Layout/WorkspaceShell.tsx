@@ -1,5 +1,6 @@
 "use client";
 
+import { WorkspaceBar } from "@/components/Team/WorkspaceProvider";
 import { memo, useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -83,6 +84,7 @@ export const WorkspaceShell = memo(function WorkspaceShell({
       <div className="workspace-main ca-main-viewport">
         {/* Upper Header Bar & Controls */}
         <WorkspaceHeader {...headerProps} onRefresh={handleRefresh} />
+        <WorkspaceBar />
 
         <div className={`workspace-content ca-dashboard-content ${contentClassName}`}>
           {children}

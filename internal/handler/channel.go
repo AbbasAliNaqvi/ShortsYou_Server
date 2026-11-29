@@ -8,6 +8,7 @@ import (
 
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/config"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/repository"
+	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/workspace"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/youtube"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/pkg/response"
 )
@@ -74,7 +75,7 @@ func (h *ChannelHandler) GetChannelVideos(c *gin.Context) {
 }
 
 func (h *ChannelHandler) AddToStudio(c *gin.Context) {
-	userID, exists := c.Get("userID")
+	userID, exists := workspace.OwnerValue(c)
 	if !exists {
 		response.Unauthorized(c)
 		return

@@ -7,6 +7,7 @@ import (
 )
 
 type User struct {
+	EmailVerified    bool               `bson:"emailVerified" json:"-"`
 	ID               primitive.ObjectID `bson:"_id,omitempty" json:"id"`
 	Name             string             `bson:"name" json:"name"`
 	Email            string             `bson:"email" json:"email"`

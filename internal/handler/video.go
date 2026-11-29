@@ -20,6 +20,7 @@ import (
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/queue"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/repository"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/telegram"
+	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/workspace"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/youtube"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/pkg/response"
 )
@@ -90,7 +91,7 @@ func (h *VideoHandler) notifyTelegram(ctx context.Context, userID primitive.Obje
 // SyncChannel fetches the authenticated user's YouTube videos,
 // stores/updates them in MongoDB, and queues pending videos for processing.
 func (h *VideoHandler) SyncChannel(c *gin.Context) {
-	value, exists := c.Get("userID")
+	value, exists := workspace.OwnerValue(c)
 	if !exists {
 		response.Unauthorized(c)
 		return
@@ -231,7 +232,7 @@ func (h *VideoHandler) SyncChannel(c *gin.Context) {
 
 // ListVideos returns all videos belonging to the authenticated user.
 func (h *VideoHandler) ListVideos(c *gin.Context) {
-	value, exists := c.Get("userID")
+	value, exists := workspace.OwnerValue(c)
 	if !exists {
 		response.Unauthorized(c)
 		return
@@ -382,7 +383,7 @@ func (h *VideoHandler) GenerateVideo(c *gin.Context) {
 
 // POST /api/v1/channels/:channelId/videos/:youtubeVideoId/process
 func (h *VideoHandler) ProcessPublicVideo(c *gin.Context) {
-	userIDStr, _ := c.Get("userID")
+	userIDStr, _ := workspace.OwnerValue(c)
 	channelID := c.Param("channelId")
 	ytVideoID := c.Param("youtubeVideoId")
 
@@ -882,7 +883,7 @@ func (h *VideoHandler) AutoCreateIngest(c *gin.Context) {
 
 // GET /api/v1/jobs/:jobId
 func (h *VideoHandler) GetJobStatus(c *gin.Context) {
-	userIDValue, exists := c.Get("userID")
+	userIDValue, exists := workspace.OwnerValue(c)
 	if !exists {
 		response.Unauthorized(c)
 		return
@@ -918,7 +919,7 @@ func (h *VideoHandler) GetJobStatus(c *gin.Context) {
 
 // ListJobs returns recent processing jobs for the authenticated dashboard.
 func (h *VideoHandler) ListJobs(c *gin.Context) {
-	userIDValue, exists := c.Get("userID")
+	userIDValue, exists := workspace.OwnerValue(c)
 	if !exists {
 		response.Unauthorized(c)
 		return

@@ -130,8 +130,14 @@ func (h *AuthHandler) GoogleCallback(c *gin.Context) {
 		return
 	}
 
+	if userInfo.VerifiedEmail == nil || !*userInfo.VerifiedEmail {
+		response.BadRequest(c, "A verified Google email is required")
+		return
+	}
+
 	// Build local user model.
 	user := models.User{
+		EmailVerified:  true,
 		Name:           userInfo.Name,
 		Email:          userInfo.Email,
 		GoogleID:       userInfo.Id,

@@ -1,3 +1,4 @@
+import { selectedWorkspace } from "@/lib/workspace";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 
 const getBaseUrl = (): string => {
@@ -12,7 +13,8 @@ const getBaseUrl = (): string => {
 
 export const baseApi = createApi({
   reducerPath: "api",
-  baseQuery: fetchBaseQuery({
+  baseQuery: async (args, api, extraOptions) => {
+    const result = await fetchBaseQuery({
     baseUrl: getBaseUrl(),
     prepareHeaders: (headers) => {
       if (typeof window !== "undefined") {
@@ -21,10 +23,17 @@ export const baseApi = createApi({
           headers.set("Authorization", `Bearer ${token}`);
         }
       }
+      const workspace = selectedWorkspace();
+      if (workspace) headers.set("X-Workspace-ID", workspace);
       headers.set("Content-Type", "application/json");
       return headers;
     },
-  }),
+  })(args, api, extraOptions);
+    if (result.error?.data && typeof result.error.data === "object" && "code" in result.error.data && result.error.data.code === "workspace_access_denied") {
+      window.dispatchEvent(new Event("shortsyou_workspace_denied"));
+    }
+    return result;
+  },
   tagTypes: [
     "SwipeDeck",
     "SwipeStats",

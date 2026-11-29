@@ -167,6 +167,20 @@ func Load() (*Config, error) {
 			"http://localhost:3000",
 		}
 	}
+	if cfg.Env == "development" {
+		for _, origin := range []string{"http://127.0.0.1:3000", "http://localhost:3000"} {
+			found := false
+			for _, existing := range cfg.AllowedOrigins {
+				if existing == origin {
+					found = true
+					break
+				}
+			}
+			if !found {
+				cfg.AllowedOrigins = append(cfg.AllowedOrigins, origin)
+			}
+		}
+	}
 
 	return cfg, validate(cfg)
 }

@@ -17,9 +17,11 @@ import (
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/repository"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/storage"
 	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/telegram"
+	"github.com/AbbasAliNaqvi/ShortsYou_Server/internal/workspace"
 )
 
 type Server struct {
+	presence       *workspace.Presence
 	http           *http.Server
 	log            zerolog.Logger
 	cfg            *config.Config
@@ -120,6 +122,9 @@ func (s *Server) Start() error {
 }
 
 func (s *Server) Shutdown(ctx context.Context) error {
+	if s.presence != nil {
+		s.presence.Close()
+	}
 	s.log.Info().Msg("HTTP server shutting down")
 	return s.http.Shutdown(ctx)
 }
