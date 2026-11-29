@@ -90,8 +90,6 @@ func (s *Server) registerRoutes(r *gin.Engine) {
 	)
 
 	{
-		internal.POST("/telegram/link", telegramHandler.Link)
-		internal.POST("/telegram/action", telegramHandler.Action)
 		internal.POST(
 			"/short/done",
 			internalHandler.ShortDone,
@@ -127,6 +125,13 @@ func (s *Server) registerRoutes(r *gin.Engine) {
 			internalHandler.AnalysisDone,
 		)
 	}
+
+	// Telegram is a separate service boundary. Its bot uses this scoped key for
+	// linking and actions rather than the general internal-callback key.
+	telegramInternal := r.Group("/api/internal/telegram")
+	telegramInternal.Use(middleware.InternalKeyAuth(s.cfg.TelegramServiceKey))
+	telegramInternal.POST("/link", telegramHandler.Link)
+	telegramInternal.POST("/action", telegramHandler.Action)
 
 	protected := r.Group("/api/v1")
 

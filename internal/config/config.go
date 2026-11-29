@@ -99,6 +99,12 @@ func Load() (*Config, error) {
 		TelegramServiceKey:  v.GetString("TELEGRAM_SERVICE_KEY"),
 	}
 
+	// Existing deployments that only have INTERNAL_API_KEY remain compatible
+	// until a dedicated Telegram service key is configured.
+	if cfg.TelegramServiceKey == "" {
+		cfg.TelegramServiceKey = cfg.InternalAPIKey
+	}
+
 	for i := 1; i <= 5; i++ {
 		if k := strings.TrimSpace(v.GetString(fmt.Sprintf("GROQ_KEY_%d", i))); k != "" {
 			cfg.GroqKeys = append(cfg.GroqKeys, k)

@@ -3,6 +3,7 @@ package handler
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -86,7 +87,12 @@ func (h *TelegramHandler) Connect(c *gin.Context) {
 		response.Unauthorized(c)
 		return
 	}
-	if h.cfg.TelegramBotUsername == "" {
+	botUsername := strings.TrimSpace(h.cfg.TelegramBotUsername)
+	botUsername = strings.TrimPrefix(botUsername, "https://t.me/")
+	botUsername = strings.TrimPrefix(botUsername, "http://t.me/")
+	botUsername = strings.TrimPrefix(botUsername, "@")
+	botUsername = strings.TrimSuffix(botUsername, "/")
+	if botUsername == "" || strings.Contains(botUsername, "/") {
 		response.InternalError(c)
 		return
 	}
@@ -102,7 +108,10 @@ func (h *TelegramHandler) Connect(c *gin.Context) {
 		return
 	}
 	response.OK(c, gin.H{
-		"url":       "https://t.me/" + h.cfg.TelegramBotUsername + "?start=" + token,
+		// Keep the connection token out of the Telegram URL. The portal copies
+		// this value and the creator pastes it only after sending plain /start.
+		"url":       "https://t.me/" + botUsername,
+		"code":      token,
 		"expiresAt": expiresAt,
 	})
 }
@@ -141,13 +150,12 @@ type telegramLinkRequest struct {
 	Token      string `json:"token" binding:"required"`
 	TelegramID int64  `json:"telegramId" binding:"required"`
 	Username   string `json:"username"`
-	Phone      string `json:"phone" binding:"required"`
 }
 
 func (h *TelegramHandler) Link(c *gin.Context) {
 	var req telegramLinkRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "token, telegramId, and phone are required")
+		response.BadRequest(c, "token and telegramId are required")
 		return
 	}
 	link, err := h.links.Consume(c.Request.Context(), req.Token)
@@ -168,7 +176,7 @@ func (h *TelegramHandler) Link(c *gin.Context) {
 		response.BadRequest(c, "telegram account is already linked to another ShortsYou account")
 		return
 	}
-	if err := h.users.LinkTelegram(c.Request.Context(), link.UserID.Hex(), req.TelegramID, req.Username, req.Phone); err != nil {
+	if err := h.users.LinkTelegram(c.Request.Context(), link.UserID.Hex(), req.TelegramID, req.Username, ""); err != nil {
 		response.InternalError(c)
 		return
 	}
