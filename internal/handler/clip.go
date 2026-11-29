@@ -35,6 +35,67 @@ type manualClipRequest struct {
 	EditSettings models.EditSettings `json:"editSettings"`
 }
 
+// ComposeForUser and GenerateHooksForUser are the non-HTTP counterparts of
+// the editor endpoints. They deliberately use the same AI engine and data as
+// /editor/auto-compose and /editor/generate-hooks for trusted adapters.
+func (h *ClipHandler) ComposeForUser(ctx context.Context, userID, videoID primitive.ObjectID) (aitools.AutoComposeResult, error) {
+	video, err := h.videoRepo.FindByIDAndUserID(ctx, videoID, userID)
+	if err != nil || video == nil {
+		return aitools.AutoComposeResult{}, fmt.Errorf("video not found")
+	}
+	snippet := video.Description
+	if h.transcriptRepo != nil {
+		if transcript, _ := h.transcriptRepo.FindByVideoID(ctx, video.ID.Hex()); transcript != nil && len(transcript.Segments) > 0 {
+			var b strings.Builder
+			for i, segment := range transcript.Segments {
+				if i >= 15 {
+					break
+				}
+				b.WriteString(segment.Text)
+				b.WriteString(" ")
+			}
+			snippet = b.String()
+		}
+	}
+	return h.aiTools.AutoComposeClip(ctx, video.Title, snippet, float64(video.DurationSeconds)), nil
+}
+
+func (h *ClipHandler) GenerateHooksForUser(ctx context.Context, userID, videoID primitive.ObjectID, clipText string) ([]aitools.HookVariation, error) {
+	video, err := h.videoRepo.FindByIDAndUserID(ctx, videoID, userID)
+	if err != nil || video == nil {
+		return nil, fmt.Errorf("video not found")
+	}
+	return h.aiTools.GenerateViralHookVariations(ctx, video.Title, clipText), nil
+}
+
+// CreateManualForUser is the shared implementation of the editor's manual
+// render request. It returns the actual queued Clip so adapters can persist
+// portal-owned scoring fields before the renderer starts.
+func (h *ClipHandler) CreateManualForUser(ctx context.Context, userID, videoID primitive.ObjectID, req manualClipRequest) (*models.Clip, error) {
+	if req.EndTime <= req.StartTime || req.StartTime < 0 {
+		return nil, fmt.Errorf("provide valid startTime and endTime")
+	}
+	video, err := h.videoRepo.FindByIDAndUserID(ctx, videoID, userID)
+	if err != nil || video == nil {
+		return nil, fmt.Errorf("video not found")
+	}
+	if video.DurationSeconds > 0 && req.EndTime > float64(video.DurationSeconds) {
+		return nil, fmt.Errorf("endTime exceeds the source video duration")
+	}
+	settings := normalizedEditSettings(req.EditSettings)
+	settings.RemoveSilences, settings.RemoveFillers = false, false
+	clip := &models.Clip{ID: primitive.NewObjectID(), VideoID: videoID, UserID: userID, StartTime: req.StartTime, EndTime: req.EndTime, DurationSeconds: req.EndTime - req.StartTime, TranscriptText: req.HookText, OriginalHook: req.HookText, SelectedHook: req.HookText, Category: models.CategoryNarrative, EditSettings: settings, Status: models.ClipStatusEditing}
+	if err := h.clipRepo.BulkInsert(ctx, []models.Clip{*clip}); err != nil {
+		return nil, err
+	}
+	task, err := queue.NewExportClipTask(clip.ID.Hex(), userID.Hex())
+	if err != nil || h.queue.Enqueue(task, asynq.TaskID("export:"+clip.ID.Hex()), asynq.MaxRetry(2)) != nil {
+		_ = h.clipRepo.UpdateStatus(ctx, clip.ID, models.ClipStatusFailed)
+		return nil, fmt.Errorf("could not enqueue manual render")
+	}
+	return clip, nil
+}
+
 // CreateManual creates and renders a creator-selected range without waiting
 // for transcription or AI analysis.
 func (h *ClipHandler) CreateManual(c *gin.Context) {
@@ -63,9 +124,6 @@ func (h *ClipHandler) CreateManual(c *gin.Context) {
 		return
 	}
 	settings := normalizedEditSettings(req.EditSettings)
-	// Word timestamps are relative to the original clip. Removing sections
-	// without remapping those timestamps makes captions drift, so this editor
-	// prioritizes caption sync over destructive cuts.
 	settings.RemoveSilences = false
 	settings.RemoveFillers = false
 	clip := models.Clip{ID: primitive.NewObjectID(), VideoID: videoID, UserID: userID, StartTime: req.StartTime, EndTime: req.EndTime, DurationSeconds: req.EndTime - req.StartTime, TranscriptText: req.HookText, OriginalHook: req.HookText, SelectedHook: req.HookText, Category: models.CategoryNarrative, EditSettings: settings, Status: models.ClipStatusEditing}

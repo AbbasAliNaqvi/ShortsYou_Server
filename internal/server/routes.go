@@ -56,6 +56,15 @@ func (s *Server) registerRoutes(r *gin.Engine) {
 	)
 
 	channelHandler := handler.NewChannelHandler(s.cfg, s.userRepo)
+	aiTools := aitools.NewEngine(s.llmRotator, s.log)
+	clipHandler := handler.NewClipHandler(
+		s.clipRepo,
+		s.videoRepo,
+		s.transcriptRepo,
+		s.queueClient,
+		s.supabase,
+		aiTools,
+	)
 	// One handler instance serves both the signed-in web routes and the scoped
 	// Telegram adapter. The adapter only establishes the authenticated user;
 	// it then calls the exact same AutoCreateIngest business workflow.
@@ -68,6 +77,7 @@ func (s *Server) registerRoutes(r *gin.Engine) {
 		s.jobRepo,
 		s.cfg,
 		s.telegramClient,
+		clipHandler,
 		s.log,
 	)
 
@@ -230,15 +240,6 @@ func (s *Server) registerRoutes(r *gin.Engine) {
 			videoHandler.ListJobs,
 		)
 
-		aiTools := aitools.NewEngine(s.llmRotator, s.log)
-		clipHandler := handler.NewClipHandler(
-			s.clipRepo,
-			s.videoRepo,
-			s.transcriptRepo,
-			s.queueClient,
-			s.supabase,
-			aiTools,
-		)
 		swipeHandler := handler.NewSwipeHandler(
 			s.clipRepo,
 			s.videoRepo,
