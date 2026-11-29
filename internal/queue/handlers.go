@@ -111,6 +111,8 @@ func (h *TaskHandlers) HandleProcessVideo(ctx context.Context, t *asynq.Task) er
 	if err != nil {
 		return fmt.Errorf("find video: %w", err)
 	}
+	h.notifyUser(ctx, p.UserID, "processing_started", "Short creation started",
+		fmt.Sprintf("We started preparing Shorts from “%s”. You’ll receive updates as each stage finishes.", video.Title), p.JobID, "", "")
 
 	// Persist auto-create flag so the analysis callback will auto-export top clips.
 	if p.AutoCreate && !video.AutoCreate {
@@ -147,6 +149,8 @@ func (h *TaskHandlers) HandleProcessVideo(ctx context.Context, t *asynq.Task) er
 	// Stage 2 — Fire async transcription
 	// Results come back via /api/internal/transcription/done
 	log.Info().Msg("requesting transcription from ML service")
+	h.notifyUser(ctx, p.UserID, "transcription_started", "Transcription started",
+		"We are transcribing the source video and finding its strongest moments.", p.JobID, "", "")
 	_ = h.videoRepo.UpdateStatus(ctx, videoID, models.StatusTranscribing, "")
 	if p.JobID != "" {
 		_ = h.jobRepo.UpdateStatus(ctx, p.JobID, models.JobStatusTranscribing, "transcribing", 0.25)
@@ -210,6 +214,8 @@ func (h *TaskHandlers) HandleExportClip(ctx context.Context, t *asynq.Task) erro
 		log.Error().Err(err).Msg("failed to find clip")
 		return fmt.Errorf("find clip: %w", err)
 	}
+	h.notifyUser(ctx, p.UserID, "rendering_started", "Short rendering started",
+		"Your selected clip is being rendered with captions, framing, and audio.", "", p.ClipID, "")
 
 	log.Info().Msg("clip found")
 

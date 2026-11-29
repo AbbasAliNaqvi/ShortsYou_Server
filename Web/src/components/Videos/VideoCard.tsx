@@ -11,7 +11,6 @@ import {
   Compass,
   Link2,
   Loader2,
-  RefreshCw,
   SlidersHorizontal,
   Sparkles,
   Trash2,
@@ -200,40 +199,17 @@ export const VideoCard = memo(
 
         {/* Card Actions */}
         <div className="ca-video-card-actions">
-          {isProcessing ? (
-            <button
-              type="button"
-              className="ca-video-create-btn btn-processing"
-              disabled={true}
-            >
-              <Loader2 size={14} className="spin" />
-              <span>Analyzing Video…</span>
-            </button>
-          ) : isFailed ? (
-            <motion.button
-              type="button"
-              className="ca-video-create-btn btn-retry"
-              onClick={() => onSelect(video)}
-              disabled={disabled}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.96 }}
-            >
-              <RefreshCw size={14} />
-              <span>Retry AI Generation</span>
-            </motion.button>
-          ) : (
-            <motion.button
-              type="button"
-              className="ca-video-create-btn"
-              onClick={() => onSelect(video)}
-              disabled={disabled}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.96 }}
-            >
-              <Zap size={14} />
-              <span>AI Create Short</span>
-            </motion.button>
-          )}
+          <motion.button
+            type="button"
+            className="ca-video-create-btn"
+            onClick={() => onSelect(video)}
+            disabled={disabled}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.96 }}
+          >
+            <Zap size={14} />
+            <span>AI Create Short</span>
+          </motion.button>
 
           {/* Link to Editor */}
           <Link

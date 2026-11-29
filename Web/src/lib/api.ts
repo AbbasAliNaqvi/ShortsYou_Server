@@ -44,7 +44,7 @@ export const api = {
   telegramStatus: (token: string) =>
     apiRequest<TelegramStatus>("/api/v1/integrations/telegram", { token }),
   connectTelegram: (token: string) =>
-    apiRequest<{ url: string; expiresAt: string }>(
+    apiRequest<{ url: string; code: string; expiresAt: string }>(
       "/api/v1/integrations/telegram/connect",
       { method: "POST", token },
     ),

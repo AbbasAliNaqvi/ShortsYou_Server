@@ -112,6 +112,25 @@ export function SettingsPage() {
       .finally(() => setTelegramLoading(false));
   }, []);
 
+  // Telegram is linked from the native Telegram app, so there is no browser
+  // callback to update this screen. Poll the source-of-truth API while this
+  // page is open and refresh when the user returns to any signed-in instance.
+  useEffect(() => {
+    if (!token) return;
+    const refresh = () => loadTelegram(token);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    const interval = window.setInterval(refresh, 15_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [token, loadTelegram]);
+
   const hasUnsavedChanges = JSON.stringify(settings) !== initialSettingsStr;
 
   const handleSave = () => {

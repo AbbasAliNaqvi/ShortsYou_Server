@@ -6,6 +6,7 @@ import {
   Webhook,
   CheckCircle2,
   AlertCircle,
+  Copy,
   Loader2,
   ShieldCheck,
   Send,
@@ -43,6 +44,7 @@ export const IntegrationsSettingsPanel = memo(function IntegrationsSettingsPanel
   const [disconnecting, setDisconnecting] = useState(false);
   const [testWebhookBusy, setTestWebhookBusy] = useState(false);
   const [error, setError] = useState("");
+  const [telegramLinkCode, setTelegramLinkCode] = useState("");
 
   const updateIntegrations = (field: keyof typeof integrations, val: unknown) => {
     onChange((prev) => ({
@@ -54,16 +56,51 @@ export const IntegrationsSettingsPanel = memo(function IntegrationsSettingsPanel
   const handleConnectTelegram = async () => {
     const token = typeof window !== "undefined" ? localStorage.getItem("shortsyou_jwt") : null;
     if (!token) return;
+    // Open synchronously from the user gesture so browsers do not treat it as
+    // a popup. The current ShortsYou tab stays open while Telegram launches.
+    const telegramTab = window.open("about:blank", "_blank");
     setConnecting(true);
     setError("");
     try {
       const result = await api.connectTelegram(token);
       if (result.url) {
-        window.location.assign(result.url);
+        // The bot uses a plain /start, then the creator pastes this code. Do
+        // not derive a code from the URL: a missing field must never become
+        // the literal string "undefined" on the clipboard.
+        const linkCode = result.code?.trim();
+        if (!/^[A-Za-z0-9_-]{20,}$/.test(linkCode)) {
+          throw new Error("The server returned an invalid Telegram connection code. Please try again.");
+        }
+        setTelegramLinkCode(linkCode);
+        try {
+          await navigator.clipboard?.writeText(linkCode);
+          notify("Telegram connection code copied", "In Telegram, send /start, then paste this code into the bot chat.", "info");
+        } catch {
+          notify("Could not copy connection code", "Allow clipboard access, then tap Connect Telegram again.", "error");
+        }
+        // Open the bot without a start payload. The current ShortsYou tab
+        // remains open and the code stays on the clipboard for the next step.
+        if (telegramTab) {
+          telegramTab.location.replace(result.url);
+        } else {
+          window.open(result.url, "_blank");
+        }
       }
     } catch (cause) {
+      telegramTab?.close();
       setError(cause instanceof Error ? cause.message : "Failed to generate Telegram connection link.");
+    } finally {
       setConnecting(false);
+    }
+  };
+
+  const handleCopyTelegramCode = async () => {
+    if (!telegramLinkCode) return;
+    try {
+      await navigator.clipboard.writeText(telegramLinkCode);
+      notify("Telegram connection code copied", "Send /start to the bot, then paste this code.", "info");
+    } catch {
+      setError("Could not copy the Telegram connection code. Allow clipboard access and try again.");
     }
   };
 
@@ -74,6 +111,7 @@ export const IntegrationsSettingsPanel = memo(function IntegrationsSettingsPanel
     setError("");
     try {
       await api.disconnectTelegram(token);
+      setTelegramLinkCode("");
       notify("Telegram Disconnected", "Your Telegram bot link has been revoked.", "info");
       onRefreshTelegram();
     } catch (cause) {
@@ -126,7 +164,7 @@ export const IntegrationsSettingsPanel = memo(function IntegrationsSettingsPanel
                   </span>
                 )}
               </div>
-              <p>Review clips on mobile, receive completion alerts, and approve or reject Shorts directly from chat.</p>
+              <p>Get stage-by-stage creation updates, MP4 previews, approvals, exports, failures, and daily trend briefings in Telegram.</p>
             </div>
           </div>
         </div>
@@ -148,7 +186,7 @@ export const IntegrationsSettingsPanel = memo(function IntegrationsSettingsPanel
               <span className="text-xs text-slate-600 mt-1 block">
                 {telegramStatus?.connected
                   ? `Linked securely. Available commands: /swipe, /status, /approve, /export`
-                  : "Connect with one click via our official ShortsYou Telegram Bot."}
+                  : "Send /start to our bot, then paste the one-time code from here."}
               </span>
             </div>
 
@@ -185,13 +223,30 @@ export const IntegrationsSettingsPanel = memo(function IntegrationsSettingsPanel
             )}
           </div>
 
+          {!telegramStatus?.connected && telegramLinkCode && (
+            <div className="p-4 rounded-2xl bg-sky-50 border border-sky-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span className="text-xs font-bold text-sky-950 block">Your Telegram connection code</span>
+                <code className="text-xs text-sky-800 break-all">{telegramLinkCode}</code>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyTelegramCode}
+                className="inline-flex shrink-0 items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold text-sky-700 bg-white border border-sky-200 hover:bg-sky-100 transition-colors"
+              >
+                <Copy size={14} />
+                Copy code
+              </button>
+            </div>
+          )}
+
           {/* Telegram Feature Toggles */}
           <div className="flex flex-col gap-3">
             <div className="ca-settings-toggle-row">
               <div className="ca-settings-toggle-info">
                 <span className="ca-settings-toggle-title">Instant Clip Push Notifications</span>
                 <span className="ca-settings-toggle-sub">
-                  Sends a direct message with video MP4 preview as soon as a new Short finishes rendering.
+                  Sends stage-by-stage progress alerts plus a direct MP4 preview as soon as each Short finishes rendering.
                 </span>
               </div>
               <label className="ca-settings-switch">
@@ -208,7 +263,7 @@ export const IntegrationsSettingsPanel = memo(function IntegrationsSettingsPanel
               <div className="ca-settings-toggle-info">
                 <span className="ca-settings-toggle-title">One-Tap Interactive Approval Buttons</span>
                 <span className="ca-settings-toggle-sub">
-                  Appends inline [Approve &amp; Export] and [Discard] buttons directly below Telegram video messages.
+                  Appends inline [Approve &amp; Export] and [Discard] buttons directly below completed Telegram video previews.
                 </span>
               </div>
               <label className="ca-settings-switch">
@@ -225,7 +280,7 @@ export const IntegrationsSettingsPanel = memo(function IntegrationsSettingsPanel
               <div className="ca-settings-toggle-info">
                 <span className="ca-settings-toggle-title">Daily Morning Trend Briefing (9:00 AM)</span>
                 <span className="ca-settings-toggle-sub">
-                  Summarizes top viral breakout keywords and retention benchmarks for your channel niche.
+                  Sends a 9:00 AM summary of viral breakout keywords and retention benchmarks for your channel niche.
                 </span>
               </div>
               <label className="ca-settings-switch">
