@@ -345,10 +345,6 @@ export function ShortsReelStage({
           </button>
 
           <div className="flex items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-400/95 text-slate-950 shadow-sm">
-              <Sparkles size={11} />
-              <span>{score}%</span>
-            </span>
             {clip.supabaseShortUrl && !isRendering && (
               <>
                 <button

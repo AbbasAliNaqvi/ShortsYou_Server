@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useState, useRef, useEffect } from "react";
-import { LogOut, Mail, Search, CheckCircle2, ShieldCheck } from "lucide-react";
+import { LogOut, CheckCircle2, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import type { User } from "@/lib/api";
 import { initials } from "@/lib/formatters";
@@ -99,31 +99,6 @@ export function WorkspaceHeader({
         {customActions}
 
         <div className="ca-header-glass-cluster" ref={dropdownRef}>
-          {/* Messages / Mail Button */}
-          <button
-            type="button"
-            className="ca-glass-circle-btn ca-btn-mail"
-            title="Messages & Notifications"
-            onClick={onMessagesClick}
-            aria-label="Messages & Notifications"
-          >
-            <Mail size={18} strokeWidth={1.9} />
-            <span className="ca-btn-dot" />
-          </button>
-
-          {/* Search & Refresh Studio Button */}
-          {onRefresh && (
-            <button
-              type="button"
-              className="ca-glass-circle-btn ca-btn-search"
-              onClick={onRefresh}
-              aria-label="Refresh studio"
-              title="Search & Refresh Studio Data"
-            >
-              <Search size={18} strokeWidth={1.9} className={refreshing ? "spin" : ""} />
-            </button>
-          )}
-
           {/* Sign Out Button */}
           {onSignOut && (
             <button

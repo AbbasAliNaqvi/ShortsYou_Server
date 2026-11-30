@@ -15,6 +15,10 @@ import {
   queryKeys,
 } from "@/lib/tanstack";
 import { api, type PublicVideo } from "@/lib/api";
+import {
+  readSavedViralScores,
+  saveViralScore,
+} from "@/lib/viralScoreApi";
 import { notify } from "@/components/Notifications/NotificationCenter";
 import { WorkspaceShell, LoadingState } from "@/components/Layout";
 import { HeroBanner } from "./HeroBanner";
@@ -84,10 +88,32 @@ export function PlaceholderDashboard() {
     setRefreshing(false);
   }, [queryClient]);
 
+  const [savedAvgScore, setSavedAvgScore] = useState(0);
+
+  useEffect(() => {
+    const { clipScores } = readSavedViralScores();
+    const vals = Object.values(clipScores).filter((v) => typeof v === "number" && v > 0);
+    if (vals.length > 0) {
+      setSavedAvgScore(Math.round(vals.reduce((s, v) => s + v, 0) / vals.length));
+    }
+  }, [clips, dailyReels]);
+
+  const scoredClips = useMemo(() => {
+    const { clipScores, videoScores } = readSavedViralScores();
+    return clips.map((c) => {
+      if (c.viralScore && c.viralScore > 0) return c;
+      const resolved =
+        clipScores[c.id] ||
+        (c.videoId ? videoScores[c.videoId] : 0) ||
+        0;
+      return resolved > 0 ? { ...c, viralScore: resolved } : c;
+    });
+  }, [clips]);
+
   // Stabilize heavy computations with useMemo to isolate re-render cascades
   const recommendations = useMemo(
-    () => [...clips].sort((a, b) => b.viralScore - a.viralScore).slice(0, 4),
-    [clips]
+    () => [...scoredClips].sort((a, b) => b.viralScore - a.viralScore).slice(0, 4),
+    [scoredClips]
   );
 
   const activeJobs = useMemo(
@@ -95,29 +121,13 @@ export function PlaceholderDashboard() {
     [jobs]
   );
 
-  const [savedAvgScore, setSavedAvgScore] = useState(0);
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem("shortsyou_viral_scores");
-      if (!raw) return;
-      const map = JSON.parse(raw) as Record<string, number>;
-      const vals = Object.values(map).filter((v) => typeof v === "number" && v > 0);
-      if (vals.length > 0) {
-        setSavedAvgScore(Math.round(vals.reduce((s, v) => s + v, 0) / vals.length));
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, [clips, dailyReels]);
-
   const avgViralScore = useMemo(() => {
     const backendAvg =
-      clips.length > 0
-        ? Math.round(clips.reduce((s, c) => s + (c.viralScore || 0), 0) / clips.length)
+      scoredClips.length > 0
+        ? Math.round(scoredClips.reduce((s, c) => s + (c.viralScore || 0), 0) / scoredClips.length)
         : 0;
     return backendAvg > 0 ? backendAvg : savedAvgScore;
-  }, [clips, savedAvgScore]);
+  }, [scoredClips, savedAvgScore]);
 
   const totalClipsRendered = useMemo(
     () =>
@@ -230,14 +240,9 @@ export function PlaceholderDashboard() {
             }
           );
           if (res?.clipId) {
-            try {
-              const saved = JSON.parse(localStorage.getItem("shortsyou_viral_scores") || "{}") as Record<string, number>;
-              if (saved[reel.id] > 0) {
-                saved[res.clipId] = saved[reel.id];
-                localStorage.setItem("shortsyou_viral_scores", JSON.stringify(saved));
-              }
-            } catch {
-              // ignore storage errors
+            const { clipScores } = readSavedViralScores();
+            if (clipScores[reel.id] > 0) {
+              saveViralScore(res.clipId, reel.videoId, clipScores[reel.id]);
             }
           }
         } else {

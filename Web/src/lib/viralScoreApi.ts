@@ -105,7 +105,8 @@ export async function runFullViralScorePipeline(
     features?: Record<string, number | string>;
   },
   pastClips: Clip[] = [],
-  onProgress?: ProgressCallback
+  onProgress?: ProgressCallback,
+  clipId?: string
 ): Promise<PredictViralScoreResponse> {
   const hasPastClips = pastClips && pastClips.length > 0;
 
@@ -164,13 +165,15 @@ export async function runFullViralScorePipeline(
   onProgress?.({
     stage: "predicting",
     progressPercent: 80,
-    statusMessage: "Simulating audience retention curve & forecasting Viral Score…",
+    statusMessage: "Sending scores using CPEP model…",
   });
 
   const predictResponse = await fetch("/api/viral-score/predict", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    cache: "no-store",
     body: JSON.stringify({
+      clipId,
       userId,
       videoId,
       videoMetadata,
@@ -196,4 +199,139 @@ export async function runFullViralScorePipeline(
   });
 
   return json.data as PredictViralScoreResponse;
+}
+
+export const VIRAL_SCORES_STORAGE_KEY = "shortsyou_viral_scores";
+export const VIDEO_VIRAL_SCORES_STORAGE_KEY = "shortsyou_video_viral_scores";
+
+export function normalizeViralScoreInt(rawScore: number): number {
+  if (!Number.isFinite(rawScore) || rawScore <= 0) return 0;
+  return rawScore > 1 ? Math.round(rawScore) : Math.round(rawScore * 100);
+}
+
+export function readSavedViralScores(): {
+  clipScores: Record<string, number>;
+  videoScores: Record<string, number>;
+} {
+  if (typeof window === "undefined") {
+    return { clipScores: {}, videoScores: {} };
+  }
+  try {
+    const rawC = localStorage.getItem(VIRAL_SCORES_STORAGE_KEY);
+    const rawV = localStorage.getItem(VIDEO_VIRAL_SCORES_STORAGE_KEY);
+    return {
+      clipScores: rawC ? (JSON.parse(rawC) as Record<string, number>) : {},
+      videoScores: rawV ? (JSON.parse(rawV) as Record<string, number>) : {},
+    };
+  } catch {
+    return { clipScores: {}, videoScores: {} };
+  }
+}
+
+export function saveViralScore(
+  clipId: string | undefined,
+  videoId: string | undefined,
+  scoreInt: number
+): void {
+  if (typeof window === "undefined" || !(scoreInt > 0)) return;
+  try {
+    if (clipId) {
+      const rawC = localStorage.getItem(VIRAL_SCORES_STORAGE_KEY);
+      const mapC = rawC ? (JSON.parse(rawC) as Record<string, number>) : {};
+      mapC[clipId] = scoreInt;
+      localStorage.setItem(VIRAL_SCORES_STORAGE_KEY, JSON.stringify(mapC));
+    }
+    if (videoId) {
+      const rawV = localStorage.getItem(VIDEO_VIRAL_SCORES_STORAGE_KEY);
+      const mapV = rawV ? (JSON.parse(rawV) as Record<string, number>) : {};
+      mapV[videoId] = scoreInt;
+      localStorage.setItem(VIDEO_VIRAL_SCORES_STORAGE_KEY, JSON.stringify(mapV));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export interface PredictClipViralScoreInput {
+  id: string;
+  userId?: string;
+  videoId?: string;
+  title?: string;
+  durationSeconds?: number;
+  startTime?: number;
+  endTime?: number;
+  hookText?: string;
+  transcriptText?: string;
+  emotionScore?: number;
+  semanticScore?: number;
+  hookScore?: number;
+}
+
+const inFlightPredictions = new Map<string, Promise<number>>();
+
+/**
+ * Calls /api/viral-score/predict (CPEP /predict backend) for a clip or reel
+ * without artificial UI delays, deduplicating concurrent requests per id and
+ * persisting the computed integer score (0-100) to localStorage.
+ */
+export async function predictClipViralScore(
+  input: PredictClipViralScoreInput
+): Promise<number> {
+  const existingPromise = inFlightPredictions.get(input.id);
+  if (existingPromise) return existingPromise;
+
+  const task = (async () => {
+    try {
+      const startTime = input.startTime ?? 0;
+      const duration = input.durationSeconds && input.durationSeconds > 0 ? input.durationSeconds : 30;
+      const endTime = input.endTime && input.endTime > startTime ? input.endTime : startTime + duration;
+
+      const res = await fetch("/api/viral-score/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: input.userId || "creator_user",
+          videoId: input.videoId || "video_default",
+          videoMetadata: {
+            title: input.title || input.hookText || "Untitled Video",
+            durationSeconds: duration,
+            transcriptText: input.transcriptText,
+          },
+          segment: {
+            startTime,
+            endTime,
+            hookText: input.hookText,
+            features: {
+              emotionScore: input.emotionScore ?? 0.80,
+              semanticScore: input.semanticScore ?? 0.40,
+              hookScore: input.hookScore ?? 0.75,
+            },
+          },
+        }),
+      });
+
+      if (!res.ok) return 0;
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        data?: { viralScore?: number };
+      } | null;
+
+      if (!json?.success || typeof json.data?.viralScore !== "number") {
+        return 0;
+      }
+
+      const scoreInt = normalizeViralScoreInt(json.data.viralScore);
+      if (scoreInt > 0) {
+        saveViralScore(input.id, input.videoId, scoreInt);
+      }
+      return scoreInt;
+    } catch {
+      return 0;
+    } finally {
+      inFlightPredictions.delete(input.id);
+    }
+  })();
+
+  inFlightPredictions.set(input.id, task);
+  return task;
 }
