@@ -24,6 +24,7 @@ export interface ClipPreviewModalProps {
   onDownload: (clipId: string) => void;
   onExport: (clipId: string) => void;
   onPublish?: (clipId: string) => Promise<void> | void;
+  onScoreCalculated?: (clipId: string, scoreInt: number) => void;
   busy?: boolean;
 }
 
@@ -35,9 +36,11 @@ export function ClipPreviewModal({
   onDownload,
   onExport,
   onPublish,
+  onScoreCalculated,
   busy = false,
 }: ClipPreviewModalProps) {
   const [preUploadOpen, setPreUploadOpen] = useState(false);
+  const [autoCalcPreUpload, setAutoCalcPreUpload] = useState(false);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -124,13 +127,6 @@ export function ClipPreviewModal({
               {/* Sidebar Details */}
               <div className="ca-preview-sidebar">
                 <div className="ca-preview-stat-card">
-                  <span className="ca-preview-stat-label">Viral Score</span>
-                  <strong className="ca-preview-stat-value text-amber-500">
-                    {clip.viralScore > 0 ? `${Math.round(clip.viralScore)}` : "Calculating…"}
-                  </strong>
-                </div>
-
-                <div className="ca-preview-stat-card">
                   <span className="ca-preview-stat-label">Duration</span>
                   <strong className="ca-preview-stat-value">
                     {formatDuration(clip.durationSeconds)}
@@ -153,6 +149,19 @@ export function ClipPreviewModal({
 
                 {/* Action Buttons */}
                 <div className="ca-preview-actions-column">
+                  <button
+                    type="button"
+                    className="ca-preview-action-btn btn-primary"
+                    onClick={() => {
+                      setAutoCalcPreUpload(true);
+                      setPreUploadOpen(true);
+                    }}
+                    disabled={busy}
+                  >
+                    <Zap size={14} />
+                    <span>Calculate Viral Score</span>
+                  </button>
+
                   {isRendered && (
                     <button
                       type="button"
@@ -174,10 +183,15 @@ export function ClipPreviewModal({
       {/* Pre-Upload Viral Prediction & YouTube Publish Modal */}
       <PreUploadModal
         isOpen={preUploadOpen}
-        onClose={() => setPreUploadOpen(false)}
+        onClose={() => {
+          setPreUploadOpen(false);
+          setAutoCalcPreUpload(false);
+        }}
         clip={clip}
         videoTitle={video?.title}
         pastClips={pastClips}
+        autoCalculate={autoCalcPreUpload}
+        onScoreCalculated={onScoreCalculated}
         onUploadToYouTube={async () => {
           if (onPublish) await onPublish(clip.id);
         }}

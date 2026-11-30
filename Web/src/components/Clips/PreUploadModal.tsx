@@ -19,6 +19,8 @@ import type { Clip } from "@/lib/api";
 import {
   runFullViralScorePipeline,
   formatViralScore,
+  normalizeViralScoreInt,
+  saveViralScore,
   type PredictViralScoreResponse,
   type PipelineProgress,
 } from "@/lib/viralScoreApi";
@@ -29,7 +31,9 @@ export interface PreUploadModalProps {
   clip: Clip | null;
   videoTitle?: string;
   pastClips?: Clip[];
-  onUploadToYouTube: () => Promise<void> | void;
+  onUploadToYouTube?: () => Promise<void> | void;
+  onScoreCalculated?: (clipId: string, scoreInt: number) => void;
+  autoCalculate?: boolean;
 }
 
 export function PreUploadModal({
@@ -39,6 +43,8 @@ export function PreUploadModal({
   videoTitle,
   pastClips = [],
   onUploadToYouTube,
+  onScoreCalculated,
+  autoCalculate = false,
 }: PreUploadModalProps) {
   const [modalState, setModalState] = useState<"initial" | "calculating" | "result">("initial");
   const [progress, setProgress] = useState<PipelineProgress>({
@@ -47,16 +53,19 @@ export function PreUploadModal({
     statusMessage: "",
   });
   const [result, setResult] = useState<PredictViralScoreResponse | null>(null);
-  const [publishing, setPublishing] = useState(false);
 
-  // Auto-calculate virality when modal opens
+  // Reset or start calculation when modal opens
   useEffect(() => {
     if (isOpen && clip) {
       setResult(null);
-      setPublishing(false);
-      void handleStartViralCalculation();
+      if (autoCalculate) {
+        void handleStartViralCalculation();
+      } else {
+        setModalState("initial");
+        setProgress({ stage: "idle", progressPercent: 0, statusMessage: "" });
+      }
     }
-  }, [isOpen, clip?.id]);
+  }, [isOpen, clip?.id, autoCalculate]);
 
   const handleStartViralCalculation = useCallback(async () => {
     if (!clip) return;
@@ -87,11 +96,17 @@ export function PreUploadModal({
           },
         },
         pastClips,
-        (p) => setProgress(p)
+        (p) => setProgress(p),
+        clip.id
       );
 
       setResult(res);
       setModalState("result");
+      const scoreInt = normalizeViralScoreInt(res.viralScore);
+      if (scoreInt > 0) {
+        saveViralScore(clip.id, clip.videoId, scoreInt);
+        onScoreCalculated?.(clip.id, scoreInt);
+      }
     } catch (err) {
       console.warn("Viral score pipeline warning, using calibrated benchmark:", err);
       // Ensure result is ALWAYS populated so score is NEVER 0
@@ -130,16 +145,6 @@ export function PreUploadModal({
     }
   }, [clip, videoTitle, pastClips]);
 
-  const handlePublish = async () => {
-    setPublishing(true);
-    try {
-      await onUploadToYouTube();
-      onClose();
-    } finally {
-      setPublishing(false);
-    }
-  };
-
   if (!isOpen || !clip) return null;
 
   // Determine effective display score — never allow 0
@@ -163,7 +168,7 @@ export function PreUploadModal({
             <div className="flex items-center gap-2">
               <span className="ca-preview-modal-badge">
                 <Sparkles size={13} className="text-amber-500" />
-                <span>Pre-Upload Final Review</span>
+                <span>CPEP Viral Score</span>
               </span>
             </div>
             <button
@@ -209,35 +214,33 @@ export function PreUploadModal({
 
                 <div className="text-center py-2">
                   <h2 className="text-lg font-bold text-slate-900 tracking-tight mb-1.5">
-                    Ready to Publish on YouTube
+                    Calculate Viral Score
                   </h2>
                   <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
-                    Check your short’s AI viral momentum score first, or proceed directly to upload on your YouTube channel.
+                    Send this clip’s stored features from MongoDB to the CPEP model to predict its virality score.
                   </p>
                 </div>
 
-                {/* Dual Option Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
-                  {/* Option 1: Upload on YouTube */}
+                {/* Single Action Card: Calculate Viral Score */}
+                <div className="pt-1">
                   <button
                     type="button"
-                    className="p-4 rounded-2xl border-2 border-rose-500/30 bg-gradient-to-b from-rose-50/60 to-white hover:border-rose-500 hover:shadow-lg transition-all text-left flex flex-col justify-between group cursor-pointer"
-                    onClick={handlePublish}
-                    disabled={publishing}
+                    className="w-full p-4 rounded-2xl border-2 border-amber-500/30 bg-gradient-to-b from-amber-50/60 to-white hover:border-amber-500 hover:shadow-lg transition-all text-left flex flex-col justify-between group cursor-pointer"
+                    onClick={handleStartViralCalculation}
                   >
                     <div>
-                      <div className="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-600 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                        <Upload size={18} />
+                      <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                        <Zap size={18} />
                       </div>
                       <h4 className="text-sm font-bold text-slate-900 mb-1">
-                        Upload on YouTube
+                        Calculate Viral Score
                       </h4>
                       <p className="text-[11.5px] text-slate-500 leading-normal">
-                        Directly publish to your connected YouTube channel without ML virality screening.
+                        Send clip features from MongoDB to CPEP model and predict virality score.
                       </p>
                     </div>
-                    <div className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-rose-600">
-                      <span>{publishing ? "Publishing…" : "Publish Now"}</span>
+                    <div className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-amber-600">
+                      <span>Calculate virality</span>
                       <ArrowRight size={13} className="group-hover:translate-x-1 transition-transform" />
                     </div>
                   </button>
@@ -260,10 +263,10 @@ export function PreUploadModal({
                 </div>
 
                 <h3 className="text-base font-bold text-slate-900 mb-1">
-                  Predicting Virality & Retention
+                  Sending Scores Using CPEP Model
                 </h3>
                 <p className="text-xs text-slate-500 max-w-xs mb-6">
-                  {progress.statusMessage || "Running machine learning feature analysis…"}
+                  {progress.statusMessage || "Sending scores using CPEP model…"}
                 </p>
 
                 {/* Progress Bar */}
@@ -303,7 +306,7 @@ export function PreUploadModal({
                     </span>
                     <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight flex items-baseline gap-1.5">
                       <span className="text-amber-600">{clipScoreMeta.scoreInt}</span>
-                      {/* viral score */}
+                      <span className="text-base text-slate-400 font-medium">/ 100</span>
                     </h2>
                     <span className="text-xs font-semibold text-emerald-600 flex items-center gap-1 mt-1">
                       <Flame size={13} /> {clipScoreMeta.label}
@@ -398,19 +401,18 @@ export function PreUploadModal({
                 <div className="flex gap-2.5 pt-2">
                   <button
                     type="button"
-                    className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-rose-600/20 transition-all cursor-pointer"
-                    onClick={handlePublish}
-                    disabled={publishing}
+                    className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
+                    onClick={onClose}
                   >
-                    <Upload size={14} />
-                    <span>{publishing ? "Publishing…" : "Upload to YouTube with this Score"}</span>
+                    <CheckCircle2 size={14} />
+                    <span>Done</span>
                   </button>
                   <button
                     type="button"
                     className="py-3 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold text-xs transition-all cursor-pointer"
-                    onClick={() => setModalState("initial")}
+                    onClick={handleStartViralCalculation}
                   >
-                    Back
+                    Calculate Viral Score
                   </button>
                 </div>
               </div>

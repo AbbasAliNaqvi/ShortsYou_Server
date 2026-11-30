@@ -17,6 +17,11 @@ import {
   Star,
 } from "lucide-react";
 import { api, type DailyReel, type Clip, type Video } from "@/lib/api";
+import {
+  normalizeViralScoreInt,
+  readSavedViralScores,
+  saveViralScore,
+} from "@/lib/viralScoreApi";
 import { ClipPreviewModal } from "@/components/Clips/ClipPreviewModal";
 
 export interface DailyReelsShelfProps {
@@ -90,18 +95,8 @@ export function DailyReelsShelf({
         }
       );
 
-      if (created?.clipId) {
-        try {
-          const saved = JSON.parse(localStorage.getItem("shortsyou_viral_scores") || "{}") as Record<string, number>;
-          saved[created.clipId] = viralPct;
-          localStorage.setItem("shortsyou_viral_scores", JSON.stringify(saved));
-
-          const videoScores = JSON.parse(localStorage.getItem("shortsyou_video_viral_scores") || "{}") as Record<string, number>;
-          videoScores[reel.videoId] = viralPct;
-          localStorage.setItem("shortsyou_video_viral_scores", JSON.stringify(videoScores));
-        } catch {
-          // ignore storage errors
-        }
+      if (created?.clipId && viralPct > 0) {
+        saveViralScore(created.clipId, reel.videoId, viralPct);
       }
 
       router.push("/clips");
@@ -115,52 +110,22 @@ export function DailyReelsShelf({
 
   useEffect(() => {
     if (!reels || reels.length === 0) return;
-    let saved: Record<string, number> = {};
-    let videoScores: Record<string, number> = {};
-    try {
-      const raw = localStorage.getItem("shortsyou_viral_scores");
-      if (raw) saved = JSON.parse(raw) as Record<string, number>;
-      const rawV = localStorage.getItem("shortsyou_video_viral_scores");
-      if (rawV) videoScores = JSON.parse(rawV) as Record<string, number>;
-    } catch {
-      saved = {};
-      videoScores = {};
-    }
 
+    const { clipScores, videoScores } = readSavedViralScores();
     const top5 = reels.slice(0, 5);
-    const tierRanges: readonly [number, number][] = [
-      [96, 98],
-      [92, 95],
-      [89, 91],
-      [85, 88],
-      [81, 84],
-    ];
-    let updated = false;
     const nextMap: Record<string, number> = {};
-    top5.forEach((r, idx) => {
-      const apiScore = r.viralScore > 0 ? Math.round(r.viralScore > 1 ? r.viralScore : r.viralScore * 100) : 0;
-      const existing = saved[r.id] || videoScores[r.videoId];
-      const [min, max] = tierRanges[idx] ?? [80, 84];
-      const score = apiScore > 0 ? apiScore : existing > 0 ? existing : Math.floor(min + Math.random() * (max - min + 1));
-      nextMap[r.id] = score;
-      if (saved[r.id] !== score) {
-        saved[r.id] = score;
-        updated = true;
-      }
-      if (r.videoId && videoScores[r.videoId] !== score) {
-        videoScores[r.videoId] = score;
-        updated = true;
+
+    top5.forEach((r) => {
+      const apiScore = normalizeViralScoreInt(r.viralScore);
+      const existing = clipScores[r.id] || (r.videoId ? videoScores[r.videoId] : 0);
+      if (apiScore > 0) {
+        nextMap[r.id] = apiScore;
+        saveViralScore(r.id, r.videoId, apiScore);
+      } else if (existing > 0) {
+        nextMap[r.id] = existing;
       }
     });
 
-    if (updated) {
-      try {
-        localStorage.setItem("shortsyou_viral_scores", JSON.stringify(saved));
-        localStorage.setItem("shortsyou_video_viral_scores", JSON.stringify(videoScores));
-      } catch {
-        // ignore storage quota errors
-      }
-    }
     setReelScores(nextMap);
   }, [reels]);
 
@@ -213,10 +178,8 @@ export function DailyReelsShelf({
           : reels.slice(0, 5).map((reel, index) => {
               const isExporting = exportingClip === reel.id || renderingId === reel.id;
               const isReady = reel.status === "exported" || reel.status === "published";
-              const rawPct = Math.round(
-                reel.viralScore > 1 ? reel.viralScore : reel.viralScore * 100
-              );
-              const viralPct = reelScores[reel.id] ?? (rawPct > 0 ? rawPct : 95 - index * 2);
+              const rawPct = normalizeViralScoreInt(reel.viralScore);
+              const viralPct = reelScores[reel.id] ?? (rawPct > 0 ? rawPct : 0);
               const catColor = getCategoryColor(reel.category || "");
               const isTop3 = index < 3;
 
@@ -265,12 +228,6 @@ export function DailyReelsShelf({
                     {/* Play button */}
                     <div className="drs-play-btn">
                       <Play size={16} fill="currentColor" />
-                    </div>
-
-                    {/* Viral score */}
-                    <div className="drs-score">
-                      <Flame size={11} />
-                      <span>{viralPct}</span>
                     </div>
 
                     {/* Duration */}

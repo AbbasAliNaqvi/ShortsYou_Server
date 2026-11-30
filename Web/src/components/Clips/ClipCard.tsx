@@ -234,12 +234,6 @@ export const ClipCard = memo(function ClipCard({
 
         <div className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-md border border-white/15 text-[11px] font-medium text-white tabular-nums">
           <span>{formatDuration(clip.durationSeconds ?? 0)}</span>
-          {score > 0 && (
-            <>
-              <span className="text-white/40">·</span>
-              <span className="text-amber-300 font-semibold">{score}%</span>
-            </>
-          )}
         </div>
       </div>
 

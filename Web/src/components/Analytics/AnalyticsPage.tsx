@@ -16,6 +16,7 @@ import {
   type Video,
 } from "@/lib/api";
 import { WorkspaceShell } from "@/components/Layout";
+import { readSavedViralScores } from "@/lib/viralScoreApi";
 import { notify } from "@/components/Notifications/NotificationCenter";
 import { AnalyticsHeroBanner } from "./AnalyticsHeroBanner";
 import { AnalyticsKpiGrid } from "./AnalyticsKpiGrid";
@@ -97,7 +98,13 @@ export function AnalyticsPage() {
         setUser(userResult.value);
       }
       if (clipsResult.status === "fulfilled" && Array.isArray(clipsResult.value)) {
-        setClips(clipsResult.value);
+        const { clipScores, videoScores } = readSavedViralScores();
+        const hydrated = clipsResult.value.map((c) => {
+          if (c.viralScore && c.viralScore > 0) return c;
+          const cached = clipScores[c.id] || (c.videoId ? videoScores[c.videoId] : 0);
+          return cached > 0 ? { ...c, viralScore: cached } : c;
+        });
+        setClips(hydrated);
       }
       if (videosResult.status === "fulfilled" && Array.isArray(videosResult.value)) {
         setVideos(videosResult.value);
